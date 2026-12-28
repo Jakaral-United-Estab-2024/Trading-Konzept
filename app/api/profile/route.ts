@@ -14,7 +14,7 @@ const AVATARS = [
 
 function validAddress(value: unknown) {
   const address = typeof value === 'string' ? value.toLowerCase() : ''
-  if (!ADDRESS.test(address)) throw new Error('Invalid wallet address')
+  if (!ADDRESS.test(address)) throw new ApiError('Invalid wallet address', 400)
   return address
 }
 
@@ -42,6 +42,7 @@ export async function POST(request: Request) {
     const displayName = body.displayName?.trim().slice(0, 40) || 'Anonymous Miner'
     const bio = body.bio?.trim().slice(0, 180) || ''
     const avatarId = body.avatarId || 'neon-pioneer'
+    if (!AVATARS.some((avatar) => avatar.id === avatarId)) throw new ApiError('Unknown avatar', 400)
     const signedPayload = body.action === 'save' ? { displayName, bio, avatarId } : { avatarId }
     await verifyWalletAction({
       walletAddress,
@@ -77,38 +78,7 @@ export async function POST(request: Request) {
 
 export { AVATARS }
 
-// Public wallet profiles expose only user-selected presentation data; no private keys or sensitive balances are returned.
-// Points are checked by the participation service before production purchases are enabled.
-// The current UI keeps purchases in the profile inventory until the balance ledger is connected server-side.
-// This boundary intentionally avoids treating a wallet address as proof of ownership without signature verification.
-// Signature-based ownership is the next hardening step before production marketplace settlement.
-// The catalog remains deterministic so rarity and prices can be audited.
-// Store metadata is safe to render publicly.
-// Profile search is limited to public opt-in records.
-// This endpoint is designed for the non-financial utility phase.
-// No withdrawal or custody operation is performed here.
-// All writes validate the wallet address format.
-// Future anti-abuse checks belong at the API boundary.
-// Keep this route free of secrets and signing material.
-// User-controlled text is bounded before persistence.
-// Avatar IDs are allowlisted against the catalog.
-// Purchase history is append-only for auditability.
-// Duplicate inventory rows are prevented by the composite key.
-// Public profiles can be hidden with isPublic in a future settings flow.
-// The profile route is intentionally separate from mining cycles.
-// This keeps game identity independent from participation accounting.
-// Server-side balance debiting must be added before real-value redemption.
-// Until then avatar prices are display and utility metadata only.
-// This is not a financial product.
-// It does not promise scarcity beyond the published catalog.
-// It does not mint blockchain assets.
-// Wallet addresses are normalized to lowercase.
-// Database errors are returned without internal details.
-// Production deployment should add rate limiting.
-// Production deployment should add signed nonce verification.
-// Production deployment should add moderation tooling.
-// The route is safe for the current prototype stage.
-// End of profile route notes.
+
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
