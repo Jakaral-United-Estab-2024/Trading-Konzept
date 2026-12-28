@@ -2,8 +2,9 @@ import { and, eq, sql } from 'drizzle-orm'
 import { verifyMessage, type Address, type Hex } from 'viem'
 import { db } from '@/lib/db'
 import { participationEvents, participationProfiles } from '@/lib/db/schema'
+import { BASE_CHAIN_ID, walletActionMessage } from './wallet-action-message'
 
-export const BASE_CHAIN_ID = 8453
+export { BASE_CHAIN_ID, walletActionMessage } from './wallet-action-message'
 export const SIGNATURE_WINDOW_MS = 2 * 60 * 1000
 
 const ADDRESS = /^0x[a-fA-F0-9]{40}$/
@@ -18,23 +19,6 @@ export class ApiError extends Error {
     super(message)
     this.status = status
   }
-}
-
-export function walletActionMessage(
-  action: string,
-  walletAddress: string,
-  timestamp: number,
-  payload: unknown = null,
-) {
-  return [
-    'CloudMiner wallet authorization',
-    `Action: ${action}`,
-    `Wallet: ${walletAddress.toLowerCase()}`,
-    `Chain ID: ${BASE_CHAIN_ID}`,
-    `Timestamp: ${timestamp}`,
-    `Payload: ${JSON.stringify(payload)}`,
-    'This authorization can be used once.',
-  ].join('\n')
 }
 
 export function normalizeWallet(value: unknown) {
