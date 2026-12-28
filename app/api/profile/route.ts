@@ -2,7 +2,7 @@ import { and, eq, ilike, or } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { avatarInventory, avatarPurchases, walletProfiles } from '@/lib/db/schema'
-import { ApiError, verifyWalletAction } from '@/lib/wallet-auth'
+import { ApiError, consumeWalletAuthorization, verifyWalletAction } from '@/lib/wallet-auth'
 
 const ADDRESS = /^0x[a-fA-F0-9]{40}$/
 const AVATARS = [
@@ -38,27 +38,40 @@ export async function POST(request: Request) {
     const body = await request.json() as { action?: string; walletAddress?: string; displayName?: string; bio?: string; avatarId?: string; points?: number; timestamp?: unknown; signature?: unknown }
     const walletAddress = validAddress(body.walletAddress)
     if (body.action !== 'save' && body.action !== 'buy') throw new ApiError('Unknown profile action', 400)
-    await verifyWalletAction({ walletAddress, action: body.action, timestamp: body.timestamp, signature: body.signature })
-    const now = new Date()
-    if (body.action === 'save') {
-      const displayName = body.displayName?.trim().slice(0, 40) || 'Anonymous Miner'
-      const bio = body.bio?.trim().slice(0, 180) || ''
-      const values = { walletAddress, displayName, bio, avatarId: body.avatarId || 'neon-pioneer', isPublic: true, updatedAt: now }
-      await db.insert(walletProfiles).values({ ...values, createdAt: now }).onConflictDoUpdate({ target: walletProfiles.walletAddress, set: values })
-    } else if (body.action === 'buy') {
-      const item = AVATARS.find((avatar) => avatar.id === body.avatarId)
-      if (!item || item.price <= 0) throw new Error('Unknown avatar')
-      const alreadyOwned = await db.select().from(avatarInventory).where(and(eq(avatarInventory.walletAddress, walletAddress), eq(avatarInventory.avatarId, item.id))).limit(1)
-      if (!alreadyOwned[0]) {
-        await db.insert(avatarInventory).values({ walletAddress, avatarId: item.id })
-        await db.insert(avatarPurchases).values({ walletAddress, avatarId: item.id, price: String(item.price) })
+
+    const displayName = body.displayName?.trim().slice(0, 40) || 'Anonymous Miner'
+    const bio = body.bio?.trim().slice(0, 180) || ''
+    const avatarId = body.avatarId || 'neon-pioneer'
+    const signedPayload = body.action === 'save' ? { displayName, bio, avatarId } : { avatarId }
+    await verifyWalletAction({
+      walletAddress,
+      action: body.action,
+      timestamp: body.timestamp,
+      signature: body.signature,
+      payload: signedPayload,
+    })
+
+    await db.transaction(async (tx) => {
+      await consumeWalletAuthorization(tx, walletAddress, body.action!, body.timestamp)
+      const now = new Date()
+      if (body.action === 'save') {
+        const values = { walletAddress, displayName, bio, avatarId, isPublic: true, updatedAt: now }
+        await tx.insert(walletProfiles).values({ ...values, createdAt: now }).onConflictDoUpdate({ target: walletProfiles.walletAddress, set: values })
+      } else {
+        const item = AVATARS.find((avatar) => avatar.id === avatarId)
+        if (!item || item.price <= 0) throw new ApiError('Unknown avatar', 400)
+        const alreadyOwned = await tx.select().from(avatarInventory).where(and(eq(avatarInventory.walletAddress, walletAddress), eq(avatarInventory.avatarId, item.id))).limit(1)
+        if (!alreadyOwned[0]) {
+          await tx.insert(avatarInventory).values({ walletAddress, avatarId: item.id })
+          await tx.insert(avatarPurchases).values({ walletAddress, avatarId: item.id, price: String(item.price) })
+        }
       }
-    }
+    })
     return NextResponse.json({ ok: true })
   } catch (error) {
     if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status })
-    const message = error instanceof Error ? error.message : 'Profile request failed'
-    return NextResponse.json({ error: message }, { status: 400 })
+    console.error('[profile] request failed', error)
+    return NextResponse.json({ error: 'Profile request failed' }, { status: 500 })
   }
 }
 
