@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccount, useSignMessage } from 'wagmi'
 import { CYCLE_DURATION_MS } from '@/lib/mining'
-import { walletActionMessage } from '@/lib/wallet-auth'
+import { walletActionMessage } from '@/lib/wallet-action-message'
 
 export type RigStatus = 'idle' | 'mining' | 'claimable'
 
