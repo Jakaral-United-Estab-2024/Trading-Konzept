@@ -49,8 +49,9 @@ async function requestParticipation(
   if (action !== 'sync') {
     if (!signMessage) throw new Error('A wallet signature is required.')
     const timestamp = Date.now()
+    const signedPayload = { chainId }
     body.timestamp = timestamp
-    body.signature = await signMessage(walletActionMessage(action, address, timestamp))
+    body.signature = await signMessage(walletActionMessage(action, address, timestamp, signedPayload))
   }
 
   const response = await fetch('/api/participation', {
