@@ -76,8 +76,6 @@ export async function POST(request: Request) {
   }
 }
 
-export { AVATARS }
-
 
 
 export const runtime = 'nodejs'
