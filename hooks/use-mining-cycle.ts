@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAccount, useSignMessage } from 'wagmi'
 import { CYCLE_DURATION_MS } from '@/lib/mining'
-import { walletActionMessage } from '@/lib/wallet-auth'
+import { walletActionMessage } from '@/lib/wallet-action-message'
 
 export type RigStatus = 'idle' | 'mining' | 'claimable'
 
@@ -49,8 +49,9 @@ async function requestParticipation(
   if (action !== 'sync') {
     if (!signMessage) throw new Error('A wallet signature is required.')
     const timestamp = Date.now()
+    const signedPayload = { chainId }
     body.timestamp = timestamp
-    body.signature = await signMessage(walletActionMessage(action, address, timestamp))
+    body.signature = await signMessage(walletActionMessage(action, address, timestamp, signedPayload))
   }
 
   const response = await fetch('/api/participation', {

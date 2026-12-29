@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { participationCycles, participationEvents, participationProfiles } from '@/lib/db/schema'
-import { ApiError, BASE_CHAIN_ID, normalizeWallet, verifyWalletAction } from '@/lib/wallet-auth'
+import { ApiError, BASE_CHAIN_ID, consumeWalletAuthorization, normalizeWallet, verifyWalletAction } from '@/lib/wallet-auth'
 
 const CYCLE_DURATION_MS = 24 * 60 * 60 * 1000
 const POINTS_PER_CYCLE = 100
@@ -33,11 +33,12 @@ export async function POST(request: Request) {
     const walletAddress = normalizeWallet(payload.walletAddress)
     if (Number(payload.chainId) !== BASE_CHAIN_ID) throw new ApiError('Only Base Mainnet is supported', 400)
     if (action !== 'sync') {
-      await verifyWalletAction({ walletAddress, action, timestamp: payload.timestamp, signature: payload.signature })
+      await verifyWalletAction({ walletAddress, action, timestamp: payload.timestamp, signature: payload.signature, payload: { chainId: BASE_CHAIN_ID } })
     }
 
     const state = await db.transaction(async (tx) => {
       const now = new Date()
+      if (action !== 'sync') await consumeWalletAuthorization(tx, walletAddress, action, payload.timestamp)
       await tx
         .insert(participationProfiles)
         .values({ walletAddress, chainId: BASE_CHAIN_ID, lastSeenAt: now, updatedAt: now })
