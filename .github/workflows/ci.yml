@@ -28,11 +28,20 @@ jobs:
           version: 12.3.4
           cache: true
           install: false
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Install locked dependencies without lifecycle scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Check TypeScript
-        run: pnpm exec tsc --noEmit
-      - name: Run ESLint when configured
-        run: pnpm run lint --if-present
+        run: node ./node_modules/typescript/bin/tsc --noEmit
+      - name: Detect ESLint script
+        id: lint
+        run: |
+          if node -e "process.exit(require('./package.json').scripts?.lint ? 0 : 1)"; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run ESLint
+        if: steps.lint.outputs.enabled == 'true'
+        run: pnpm run lint
       - name: Build production app
         run: pnpm run build
