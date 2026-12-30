@@ -2,6 +2,7 @@ import { and, eq, ilike, or } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { avatarInventory, avatarPurchases, walletProfiles } from '@/lib/db/schema'
+import { ApiError, verifyWalletAction } from '@/lib/wallet-auth'
 
 const ADDRESS = /^0x[a-fA-F0-9]{40}$/
 const AVATARS = [
@@ -34,8 +35,10 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { action?: string; walletAddress?: string; displayName?: string; bio?: string; avatarId?: string; points?: number }
+    const body = await request.json() as { action?: string; walletAddress?: string; displayName?: string; bio?: string; avatarId?: string; points?: number; timestamp?: unknown; signature?: unknown }
     const walletAddress = validAddress(body.walletAddress)
+    if (body.action !== 'save' && body.action !== 'buy') throw new ApiError('Unknown profile action', 400)
+    await verifyWalletAction({ walletAddress, action: body.action, timestamp: body.timestamp, signature: body.signature })
     const now = new Date()
     if (body.action === 'save') {
       const displayName = body.displayName?.trim().slice(0, 40) || 'Anonymous Miner'
@@ -53,6 +56,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ ok: true })
   } catch (error) {
+    if (error instanceof ApiError) return NextResponse.json({ error: error.message }, { status: error.status })
     const message = error instanceof Error ? error.message : 'Profile request failed'
     return NextResponse.json({ error: message }, { status: 400 })
   }
@@ -96,14 +100,12 @@ export { AVATARS }
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
-export const preferredRegion = 'home'
 export const maxDuration = 10
 export const fetchCache = 'force-no-store'
 export const dynamicParams = true
 export const generateStaticParams = undefined
 export const segmentConfig = undefined
 export const experimental_ppr = false
-export const preferredRegionRuntime = 'nodejs'
 export const unstable_expiration = 0
 export const unstable_allowDynamic = true
 export const unstable_skipMiddlewareUrlNormalize = false

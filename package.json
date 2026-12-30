@@ -19,10 +19,10 @@
     "connectkit": "^1.9.2",
     "drizzle-orm": "^0.45.3",
     "lucide-react": "^1.16.0",
-    "next": "16.2.6",
+    "next": "16.4.6",
     "pg": "^8.23.0",
-    "react": "^19",
-    "react-dom": "^19",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
     "shadcn": "^4.8.0",
     "stripe": "^23.0.0",
     "tailwind-merge": "^3.3.1",
@@ -40,14 +40,9 @@
     "@types/react-dom": "^19",
     "@types/three": "^0.186.0",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.3.7",
+    "eslint-config-next": "^16.4.6",
     "postcss": "^8.5",
     "tailwindcss": "^4.3.3",
     "typescript": "5.7.3"
-  },
-  "pnpm": {
-    "overrides": {
-      "hono": "4.12.25"
-    }
   }
 }
