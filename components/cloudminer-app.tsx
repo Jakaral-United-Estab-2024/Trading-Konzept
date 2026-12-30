@@ -25,6 +25,8 @@ import {
   Store,
   Wallet,
   UserRound,
+  Users,
+  GraduationCap,
   Search,
   ServerCog,
   Blocks,
@@ -39,6 +41,11 @@ import { Button } from '@/components/ui/button'
 import { WalletButton } from '@/components/wallet-button'
 import { MinerOsScene } from '@/components/miner-os-scene'
 import { NftVault } from '@/components/nft-vault'
+import { MiningDashboard } from '@/components/mining-dashboard'
+import { DevicePreferences } from '@/components/device-preferences'
+import { TeamHubView } from '@/components/team-hub-view'
+import { StudentLabView } from '@/components/student-lab-view'
+import { copy, detectLocale, type AppLocale } from '@/lib/i18n'
 
 const BRATE_TOKEN_ADDRESS = '0xE0CB06A00524180fFbAE005d1010531b99e0A254' as const
 const brateTokenAbi = [
@@ -68,6 +75,8 @@ const navItems = [
   { label: 'Ecosystem', icon: Globe2 },
   { label: 'CloudChain', icon: Blocks },
   { label: 'Governance', icon: Vote },
+  { label: 'Team Hub', icon: Users },
+  { label: 'Student Lab', icon: GraduationCap },
 ]
 
 function formatTokens(value: number) {
@@ -93,18 +102,37 @@ export function CloudMinerApp() {
   const brateSupply = brateTotalSupply === undefined ? null : formatUnits(brateTotalSupply, tokenDecimals)
   const brateOwnerLabel = brateOwner ? `${brateOwner.slice(0, 6)}...${brateOwner.slice(-4)}` : 'Protected owner'
   const [activeView, setActiveView] = useState('Dashboard')
+  const [locale, setLocale] = useState<AppLocale>('en')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [isMining, setIsMining] = useState(false)
   const [tokens, setTokens] = useState(0)
   const [balance, setBalance] = useState(0)
   const [withdrawalAmount, setWithdrawalAmount] = useState('')
   const [targetAddress, setTargetAddress] = useState('')
-  const [network, setNetwork] = useState('Base testnet')
+  const [network, setNetwork] = useState('Base Mainnet')
   const [ownedUpgrades, setOwnedUpgrades] = useState<string[]>([])
   const [notice, setNotice] = useState('')
   const [dropClaimed, setDropClaimed] = useState(false)
   const [inviteCopied, setInviteCopied] = useState(false)
-  const inviteLink = useMemo(() => `${typeof window !== 'undefined' ? window.location.origin : 'https://cloudminer.app'}?ref=JAKARAL-2024`, [])
+  const [inviteLink, setInviteLink] = useState('https://cloudminer.app?ref=JAKARAL-2024')
+
+  useEffect(() => {
+    setInviteLink(`${window.location.origin}?ref=JAKARAL-2024`)
+  }, [])
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('cloudminer-device-preferences')
+      setLocale(saved ? detectLocale((JSON.parse(saved) as { locale?: string }).locale ?? navigator.language) : detectLocale(navigator.language))
+    } catch {
+      setLocale(detectLocale(navigator.language))
+    }
+    const onLocaleChange = (event: Event) => setLocale(detectLocale((event as CustomEvent<string>).detail))
+    window.addEventListener('cloudminer:locale-change', onLocaleChange)
+    return () => window.removeEventListener('cloudminer:locale-change', onLocaleChange)
+  }, [])
+
+  const labels = copy[locale]
 
   const totalHashrate = useMemo(() => {
     const base = 10
@@ -154,61 +182,62 @@ export function CloudMinerApp() {
     }
     setBalance((current) => current - amount)
     setWithdrawalAmount('')
-    setNotice(`Testnet withdrawal queued on ${network}. No real token transfer was signed.`)
+    setNotice(`Withdrawal request queued on ${network}. No real token transfer was signed.`)
   }
 
   return (
     <div className="min-h-dvh overflow-x-hidden bg-[#0b0f17] text-slate-100">
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(34,211,238,0.12),transparent_36%),radial-gradient(circle_at_90%_55%,rgba(74,222,128,0.06),transparent_28%)]" />
       <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#0b0f17]/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <div className="flex size-9 items-center justify-center rounded-xl border border-cyan-300/25 bg-cyan-300/10 text-cyan-300 shadow-[0_0_28px_rgba(34,211,238,0.16)]">
               <Pickaxe className="size-5" aria-hidden="true" />
             </div>
             <div>
-              <p className="text-sm font-black tracking-[0.22em] text-white">CLOUD<span className="text-cyan-300">MINER</span></p>
+              <p className="text-xs font-black tracking-[0.16em] text-white sm:text-sm sm:tracking-[0.22em]">CLOUD<span className="text-cyan-300">MINER</span></p>
               <p className="hidden text-[9px] font-semibold uppercase tracking-[0.28em] text-slate-500 sm:block">Proof of participation</p>
             </div>
           </div>
           <nav className="hidden min-w-0 max-w-[56vw] items-center gap-1 overflow-x-auto rounded-xl border border-white/[0.07] bg-white/[0.025] p-1 xl:flex" aria-label="Primary navigation">
             {navItems.map((item) => {
               const Icon = item.icon
-              return <button key={item.label} type="button" onClick={() => { setActiveView(item.label); setMobileNavOpen(false) }} className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition ${activeView === item.label ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-200'}`}><Icon className="size-3.5" aria-hidden="true" />{item.label}</button>
+              return <button key={item.label} type="button" onClick={() => { setActiveView(item.label); setMobileNavOpen(false) }} className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition ${activeView === item.label ? 'bg-white/10 text-white' : 'text-slate-500 hover:text-slate-200'}`}><Icon className="size-3.5" aria-hidden="true" />{labels.nav[navItems.indexOf(item)]}</button>
             })}
           </nav>
-          <UniversalClock />
-          <div className="flex items-center gap-2">
+          <div className="hidden min-w-0 md:block"><UniversalClock /></div>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => window.dispatchEvent(new Event('jku:request-install'))}
-              className="flex items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-2 text-xs font-semibold text-cyan-200 transition hover:border-cyan-300/50 hover:bg-cyan-300/15 sm:px-3"
+              className="flex size-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-300/10 text-xs font-semibold text-cyan-200 transition hover:border-cyan-300/50 hover:bg-cyan-300/15 sm:size-auto sm:px-3 sm:py-2"
               aria-label="CloudMiner installieren"
             >
               <Download className="size-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Install app</span>
+              <span className="hidden sm:inline">{labels.install}</span>
             </button>
-            <div className="hidden sm:block"><WalletButton /></div>
-            <button type="button" onClick={() => setMobileNavOpen((open) => !open)} className="flex size-10 items-center justify-center rounded-xl border border-white/[0.08] text-slate-400 xl:hidden" aria-label={mobileNavOpen ? 'Close menu' : 'Open menu'} aria-expanded={mobileNavOpen}><Menu className="size-5" /></button>
+            <DevicePreferences />
+            <div className="block"><WalletButton /></div>
+            <button type="button" onClick={() => setMobileNavOpen((open) => !open)} className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] text-slate-400 xl:hidden" aria-label={mobileNavOpen ? labels.closeMenu : labels.openMenu} aria-expanded={mobileNavOpen}><Menu className="size-5" /></button>
           </div>
         </div>
       </header>
-      {mobileNavOpen && <div className="sticky top-16 z-20 border-b border-white/[0.07] bg-[#111722]/95 px-4 py-3 shadow-xl backdrop-blur-xl xl:hidden"><nav className="grid grid-cols-3 gap-2" aria-label="Expanded mobile navigation">{navItems.map((item) => { const Icon = item.icon; return <button key={item.label} type="button" onClick={() => { setActiveView(item.label); setMobileNavOpen(false) }} className={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-xs font-semibold ${activeView === item.label ? 'bg-cyan-300/10 text-cyan-200' : 'text-slate-400'}`}><Icon className="size-4" aria-hidden="true" />{item.label}</button> })}</nav></div>}
+      {mobileNavOpen && <div className="sticky top-16 z-50 max-h-[min(45vh,20rem)] overflow-y-auto border-b border-white/[0.07] bg-[#111722]/95 px-4 py-3 shadow-xl backdrop-blur-xl xl:hidden"><nav className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label="Expanded mobile navigation">{navItems.map((item) => { const Icon = item.icon; return <button key={item.label} type="button" onClick={() => { setActiveView(item.label); setMobileNavOpen(false) }} className={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-xs font-semibold ${activeView === item.label ? 'bg-cyan-300/10 text-cyan-200' : 'text-slate-400'}`}><Icon className="size-4" aria-hidden="true" />{labels.nav[navItems.indexOf(item)]}</button> })}</nav></div>}
 
-      <main className="relative mx-auto min-w-0 max-w-6xl px-4 pb-40 pt-7 sm:px-6 sm:pb-32 lg:px-8 lg:pb-12">
-        <div className="mb-7 flex items-end justify-between gap-4">
+      <main className="relative mx-auto min-w-0 max-w-7xl px-3 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pb-32 sm:pt-7 lg:px-8 lg:pb-12">
+        <div className="mb-6 flex flex-col gap-4 sm:mb-7 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
           <div>
-            <p className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-300"><span className="size-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_currentColor]" />Protocol online</p>
-            <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Your mining command center</h1>
-            <p className="mt-2 max-w-xl text-sm text-slate-500">Mine participation points, scale your rig, and turn activity into ecosystem utility.</p>
+            <p className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-cyan-300"><span className="size-1.5 rounded-full bg-cyan-300 shadow-[0_0_10px_currentColor]" />{labels.cloudminerOs}</p>
+            <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">{activeView === 'Team Hub' ? labels.teamTitle : activeView === 'Student Lab' ? labels.studentTitle : activeView === 'Dashboard' ? labels.dashboardTitle : labels.nav[navItems.findIndex((item) => item.label === activeView)]}</h1>
+            <p className="mt-2 max-w-xl text-sm text-slate-500">{activeView === 'Team Hub' ? labels.teamDescription : activeView === 'Student Lab' ? labels.studentDescription : labels.dashboardDescription}</p>
           </div>
-          <div className="hidden items-center gap-2 text-right sm:flex"><div className="size-2 rounded-full bg-emerald-400 shadow-[0_0_12px_#4ade80]" /><span className="text-xs text-slate-400">All systems operational</span></div>
+          <div className="hidden items-center gap-2 text-right sm:flex"><div className="size-2 rounded-full bg-emerald-400 shadow-[0_0_12px_#4ade80]" /><span className="text-xs text-slate-400">Core systems online</span></div>
         </div>
 
         {notice && <div role="status" className="mb-5 flex items-center justify-between rounded-xl border border-cyan-300/20 bg-cyan-300/[0.07] px-4 py-3 text-sm text-cyan-100"><span>{notice}</span><button type="button" onClick={() => setNotice('')} className="text-cyan-300">Dismiss</button></div>}
 
         {activeView === 'Music' && <MusicView />}
-  {activeView === 'Dashboard' && <DashboardView isMining={isMining} setIsMining={setIsMining} tokens={tokens} balance={balance} totalHashrate={totalHashrate} claimRewards={claimRewards} setActiveView={setActiveView} dropClaimed={dropClaimed} claimDrop={() => { setDropClaimed(true); setBalance((current) => current + 10); setNotice('Daily utility drop claimed: +10 CMR participation points.') }} inviteLink={inviteLink} inviteCopied={inviteCopied} copyInviteLink={copyInviteLink} brateBalance={brateBalance} brateSupply={brateSupply} brateSymbol={brateSymbol} brateOwnerLabel={brateOwnerLabel} isBrateLoading={isBrateLoading} isBrateError={isBrateError} chainId={chainId} />}
+  {activeView === 'Dashboard' && <div className="space-y-6"><MiningDashboard /><section className="grid gap-3 sm:grid-cols-2"><button type="button" onClick={() => setActiveView('Team Hub')} className="min-h-14 rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] px-4 py-3 text-left text-sm font-semibold text-cyan-100">Open team workspace<span className="mt-1 block text-xs font-normal text-slate-500">Preview collaboration tools and current integration status</span></button><button type="button" onClick={() => setActiveView('Student Lab')} className="min-h-14 rounded-2xl border border-emerald-300/20 bg-emerald-300/[0.04] px-4 py-3 text-left text-sm font-semibold text-emerald-100">Continue learning<span className="mt-1 block text-xs font-normal text-slate-500">Blockchain basics and a session-only lesson checklist</span></button></section><details className="rounded-2xl border border-white/10 bg-white/[0.02] p-4"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-slate-300">Open simulated dashboard preview</summary><p className="mb-4 text-xs leading-5 text-amber-200">Preview only: local balances, rig upgrades, daily drops, referral rewards, and withdrawal requests are not real token activity and do not persist.</p><DashboardView isMining={isMining} setIsMining={setIsMining} tokens={tokens} balance={balance} totalHashrate={totalHashrate} claimRewards={claimRewards} setActiveView={setActiveView} dropClaimed={dropClaimed} claimDrop={() => { setDropClaimed(true); setBalance((current) => current + 10); setNotice('Preview only: simulated daily points added.') }} inviteLink={inviteLink} inviteCopied={inviteCopied} copyInviteLink={copyInviteLink} brateBalance={brateBalance} brateSupply={brateSupply} brateSymbol={brateSymbol} brateOwnerLabel={brateOwnerLabel} isBrateLoading={isBrateLoading} isBrateError={isBrateError} chainId={chainId} /></details></div>}
         {activeView === 'Shop' && <ShopView balance={balance} ownedUpgrades={ownedUpgrades} buyUpgrade={buyUpgrade} />}
         {activeView === 'NFT Vault' && <NftVault />}
         {activeView === 'Wallet' && <WalletView balance={balance} amount={withdrawalAmount} setAmount={setWithdrawalAmount} address={targetAddress} setAddress={setTargetAddress} network={network} setNetwork={setNetwork} withdraw={withdraw} />}
@@ -218,10 +247,13 @@ export function CloudMinerApp() {
         {activeView === 'Ecosystem' && <EcosystemView />}
         {activeView === 'CloudChain' && <CloudChainView />}
         {activeView === 'Governance' && <GovernanceView balance={balance} />}
+        {activeView === 'Team Hub' && <TeamHubView address={address} isConnected={isConnected} isMining={isMining} />}
+        {activeView === 'Student Lab' && <StudentLabView isMining={isMining} setActiveView={setActiveView} />}
       </main>
 
-      <nav className="fixed inset-x-4 bottom-4 z-30 flex gap-1 overflow-x-auto rounded-2xl border border-white/[0.1] bg-[#111722]/90 p-2 shadow-2xl backdrop-blur-xl xl:hidden" aria-label="Mobile navigation">
-        {navItems.map((item) => { const Icon = item.icon; return <button key={item.label} type="button" onClick={() => setActiveView(item.label)} className={`flex min-w-[58px] shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[8px] font-semibold ${activeView === item.label ? 'bg-cyan-300/10 text-cyan-300' : 'text-slate-500'}`}><Icon className="size-4" aria-hidden="true" />{item.label}</button> })}
+      <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-between gap-1 rounded-2xl border border-white/[0.1] bg-[#111722]/95 p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:bottom-4 sm:left-1/2 sm:w-[min(30rem,calc(100vw-2rem))] sm:-translate-x-1/2 xl:hidden" aria-label="Mobile navigation">
+        {navItems.slice(0, 3).map((item) => { const Icon = item.icon; return <button key={item.label} type="button" onClick={() => { setActiveView(item.label); setMobileNavOpen(false) }} className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-[9px] font-semibold ${activeView === item.label ? 'bg-cyan-300/10 text-cyan-300' : 'text-slate-500'}`}><Icon className="size-4" aria-hidden="true" />{labels.nav[navItems.indexOf(item)]}</button> })}
+        <button type="button" onClick={() => setMobileNavOpen((open) => !open)} className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-[9px] font-semibold ${mobileNavOpen || !navItems.slice(0, 3).some((item) => item.label === activeView) ? 'bg-cyan-300/10 text-cyan-300' : 'text-slate-500'}`} aria-expanded={mobileNavOpen}><Menu className="size-4" aria-hidden="true" />{labels.more}</button>
       </nav>
     </div>
   )
@@ -231,9 +263,10 @@ function DashboardView({ isMining, setIsMining, tokens, balance, totalHashrate, 
   return <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
     <section className="relative overflow-hidden rounded-3xl border border-cyan-300/15 bg-white/[0.035] p-5 shadow-[0_0_55px_rgba(34,211,238,0.05)] sm:p-7">
       <div className="absolute -right-24 -top-24 size-64 rounded-full bg-cyan-300/10 blur-3xl" />
-      <div className="relative flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Live token counter</p><div className="mt-4 flex items-baseline gap-2"><span className="tabular text-4xl font-black tracking-tighter text-white sm:text-6xl">{formatTokens(tokens)}</span><span className="text-sm font-bold text-cyan-300">CMR</span></div><div className="mt-3 flex items-center gap-2 text-xs text-slate-500"><span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_12px_#4ade80]" />Hashrate × 0.0001 points / second</div></div><span className={`rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider ${isMining ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'border-slate-500/30 bg-slate-500/10 text-slate-400'}`}>{isMining ? 'Mining active' : 'Mining paused'}</span></div>
+      <div className="relative flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Participation balance</p><div className="mt-4 flex items-baseline gap-2"><span className="tabular text-4xl font-black tracking-tighter text-white sm:text-6xl">{formatTokens(tokens)}</span><span className="text-sm font-bold text-cyan-300">CMR</span></div><div className="mt-3 flex items-center gap-2 text-xs text-slate-500"><span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_12px_#4ade80]" />Participation rate · live session</div></div><span className={`rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider ${isMining ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'border-slate-500/30 bg-slate-500/10 text-slate-400'}`}>{isMining ? 'Mining active' : 'Mining paused'}</span></div>
       <div className="relative mt-8 grid grid-cols-2 gap-3 border-t border-white/[0.08] pt-5 sm:grid-cols-4"><Metric label="Hashrate" value={`${totalHashrate.toFixed(1)} MH/s`} icon={Gauge} /><Metric label="Total earned" value={`${formatTokens(balance)} CMR`} icon={CircleDollarSign} /><Metric label="Efficiency" value="94.8%" icon={BatteryCharging} /><Metric label="Active rigs" value="03 / 05" icon={BarChart3} /></div>
-      <div className="mt-7 flex flex-col gap-3 sm:flex-row"><Button onClick={() => setIsMining(!isMining)} className="h-12 flex-1 rounded-xl bg-emerald-400 font-bold text-slate-950 hover:bg-emerald-300"><Power data-icon="inline-start" />{isMining ? 'Stop mining' : 'Start mining'}</Button><Button onClick={claimRewards} variant="outline" className="h-12 flex-1 rounded-xl border-cyan-300/30 bg-transparent font-bold text-cyan-200 hover:bg-cyan-300/10"><ArrowDownToLine data-icon="inline-start" />Claim rewards</Button></div>
+      <MiningStrike isMining={isMining} />
+  <div className="mt-5 flex flex-col gap-3 sm:flex-row"><Button onClick={() => setIsMining(!isMining)} className="h-12 flex-1 rounded-xl bg-emerald-400 font-bold text-slate-950 hover:bg-emerald-300"><Power data-icon="inline-start" />{isMining ? 'Stop mining' : 'Start mining'}</Button><Button onClick={claimRewards} variant="outline" className="h-12 flex-1 rounded-xl border-cyan-300/30 bg-transparent font-bold text-cyan-200 hover:bg-cyan-300/10"><ArrowDownToLine data-icon="inline-start" />Claim participation points</Button></div>
     </section>
     <section className="min-w-0 rounded-3xl border border-[#58a6ff]/25 bg-[#58a6ff]/[0.05] p-5 sm:p-7"><div className="flex min-w-0 items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-3"><img src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/BB-tP04UaJUBR190Bw7PhwBLUT7loRGLf.jpeg" alt="Brate Banana Coin-Artwork" className="size-16 shrink-0 rounded-2xl border border-[#58a6ff]/30 object-cover shadow-[0_0_24px_rgba(88,166,255,0.2)]" /><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#58a6ff]">Base onchain token</p><p className="mt-2 text-lg font-bold text-white">Brate Banana (BRATE)</p><p className="mt-2 text-xs leading-5 text-slate-400">Live balance from the token contract on Base. Contract uses 8 decimals.</p></div></div><CircleDollarSign className="size-5 shrink-0 text-[#58a6ff]" aria-hidden="true" /></div><div className="mt-5 flex flex-wrap items-end justify-between gap-4"><div><p className="break-all font-mono text-xl font-black text-white sm:text-2xl">{chainId !== 8453 ? 'Switch to Base' : isBrateLoading ? 'Reading...' : isBrateError ? 'Unavailable' : brateBalance ?? '0'} <span className="text-sm text-[#58a6ff]">BRATE</span></p><p className="mt-2 break-all font-mono text-[10px] text-slate-500">0xE0CB...e0A254 · {brateSymbol ?? 'BRATE'} · 8 decimals</p><p className="mt-1 text-[10px] text-slate-500">Supply: {brateSupply ?? '—'} · Owner: {brateOwnerLabel}</p></div><a href="https://basescan.org/token/0xE0CB06A00524180fFbAE005d1010531b99e0A254" target="_blank" rel="noreferrer" className="text-xs font-semibold text-[#58a6ff] hover:underline">View on BaseScan</a></div></section>
     <section className="rounded-3xl border border-amber-300/20 bg-amber-300/[0.05] p-5 sm:p-7"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-200">Daily utility drop</p><p className="mt-2 text-lg font-bold text-white">Community supply crate</p><p className="mt-2 text-xs leading-5 text-slate-400">A small participation bonus for returning miners. No cash value or guaranteed future reward.</p></div><Sparkles className="size-5 shrink-0 text-amber-300" /></div><div className="mt-6 flex items-center justify-between rounded-xl border border-amber-300/15 bg-black/10 px-4 py-3"><span className="text-sm font-semibold text-amber-100">+10 CMR points</span><Button type="button" size="sm" onClick={claimDrop} disabled={dropClaimed} className="rounded-lg bg-amber-300 font-bold text-slate-950 hover:bg-amber-200">{dropClaimed ? 'Claimed' : 'Claim drop'}</Button></div></section>
@@ -243,19 +276,34 @@ function DashboardView({ isMining, setIsMining, tokens, balance, totalHashrate, 
   </div>
 }
 
+function MiningStrike({ isMining }: { isMining: boolean }) {
+  return <div className={`relative mt-6 flex h-24 items-center justify-center overflow-hidden rounded-2xl border ${isMining ? 'border-emerald-300/30 bg-emerald-300/[0.06]' : 'border-white/[0.08] bg-black/10'}`} aria-label={isMining ? 'Mining rig is actively striking' : 'Mining rig is idle'}><div className="absolute bottom-3 h-5 w-28 rounded-[50%] bg-slate-950/80 shadow-[0_8px_18px_rgba(0,0,0,0.35)]" /><div className="relative mt-6 size-10 rotate-45 rounded-lg border-2 border-slate-500 bg-slate-700 shadow-[0_0_18px_rgba(148,163,184,0.22)]"><span className="absolute -right-1 -top-1 size-2 rounded-full bg-cyan-300" /><span className="absolute -bottom-1 -left-1 size-2 rounded-full bg-violet-300" /></div><Pickaxe className={`absolute left-1/2 top-3 size-12 origin-bottom-right text-amber-200 drop-shadow-[0_0_10px_rgba(251,191,36,0.5)] ${isMining ? 'animate-[mine-strike_0.65s_ease-in-out_infinite]' : 'rotate-[-28deg]'}`} aria-hidden="true" /><span className={`absolute bottom-2 left-3 text-[9px] font-bold uppercase tracking-[0.18em] ${isMining ? 'text-emerald-200' : 'text-slate-500'}`}>{isMining ? 'Mining active' : 'Rig standby'}</span>{isMining && <span className="absolute left-[48%] top-12 size-1.5 animate-ping rounded-full bg-cyan-200" />}</div>
+}
+
 function NetworkMapCard() {
   const nodes = [{ name: 'Base', className: 'left-[15%] top-[27%]', tone: 'bg-cyan-300' }, { name: 'CloudChain', className: 'left-[51%] top-[18%]', tone: 'bg-violet-300' }, { name: 'Gang Banana', className: 'left-[68%] top-[62%]', tone: 'bg-amber-300' }, { name: 'Miner OS', className: 'left-[20%] top-[72%]', tone: 'bg-emerald-300' }]
   return <section className="min-w-0 rounded-3xl border border-violet-300/15 bg-violet-300/[0.04] p-5 sm:p-7"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-violet-200">Network distribution</p><h2 className="mt-2 text-lg font-bold text-white">Ecosystem map</h2><p className="mt-2 max-w-xl text-xs leading-5 text-slate-500">A live schematic of the connected network layers. This is a topology view, not a geographic map.</p></div><span className="rounded-lg bg-violet-300/10 px-2 py-1 text-[10px] font-bold text-violet-200">4 nodes</span></div><div className="relative mt-6 h-56 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0f17]" aria-label="Network topology visualization"><div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'linear-gradient(rgba(148,163,184,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.12) 1px, transparent 1px)', backgroundSize: '32px 32px' }} /><div className="absolute left-[20%] top-[33%] h-px w-[36%] rotate-[-10deg] bg-gradient-to-r from-cyan-300/70 to-violet-300/70" /><div className="absolute left-[57%] top-[42%] h-px w-[22%] rotate-[38deg] bg-gradient-to-r from-violet-300/70 to-amber-300/70" /><div className="absolute left-[28%] top-[68%] h-px w-[42%] rotate-[-8deg] bg-gradient-to-r from-emerald-300/70 to-amber-300/70" />{nodes.map((node) => <div key={node.name} className={`absolute ${node.className} -translate-x-1/2 -translate-y-1/2`}><div className={`mx-auto size-3 rounded-full ${node.tone} shadow-[0_0_16px_currentColor]`} /><span className="mt-2 block whitespace-nowrap rounded-full border border-white/10 bg-[#111722]/90 px-2 py-1 text-[10px] font-semibold text-slate-300">{node.name}</span></div>)}<div className="absolute left-1/2 top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-cyan-300/30 bg-cyan-300 shadow-[0_0_28px_rgba(34,211,238,0.8)]" aria-label="CloudMiner hub" /></div><div className="mt-4 grid grid-cols-2 gap-2 text-[10px] text-slate-500 sm:grid-cols-4">{[['Base', 'Onchain'], ['CloudChain', 'Testnet'], ['Gang Banana', 'Community'], ['Miner OS', 'Runtime']].map(([label, status]) => <div key={label} className="rounded-xl border border-white/[0.07] px-3 py-2"><p className="font-semibold text-slate-300">{label}</p><p className="mt-1">{status}</p></div>)}</div></section>
 }
 
 function UniversalClock() {
-  const [now, setNow] = useState(() => new Date())
+  const [now, setNow] = useState<Date | null>(null)
+
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    const update = () => setNow(new Date())
+    update()
+    const timer = window.setInterval(update, 1000)
     return () => window.clearInterval(timer)
   }, [])
-  const formatTime = (timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now)
-  return <div className="flex min-w-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.025] px-2 py-2 sm:gap-2 sm:px-2.5" aria-label="Universal network clock"><span className="size-1.5 animate-pulse rounded-full bg-cyan-300" /><div className="text-right leading-none"><p className="font-mono text-[10px] font-bold text-slate-200">UTC {formatTime('UTC')}</p><p className="mt-1 hidden text-[8px] font-semibold uppercase tracking-[0.16em] text-slate-600 sm:block">Universal time</p></div></div>
+
+  const clockShell = 'flex min-w-0 items-center gap-2 rounded-xl border border-cyan-300/15 bg-cyan-300/[0.045] px-2.5 py-2'
+  if (!now) return <div className={clockShell} aria-label="Loading local time"><span className="size-1.5 shrink-0 rounded-full bg-cyan-300/50" /><div className="min-w-0 leading-none"><p className="font-mono text-[11px] font-bold text-white">--:--:--</p><p className="mt-1 text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-500">Local time · UTC --:--:--</p></div></div>
+
+  const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const localTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(now)
+  const localDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: '2-digit', month: 'short' }).format(now)
+  const utcTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now)
+
+  return <div className={clockShell} aria-label={`Local time ${localTime}, UTC ${utcTime}, timezone ${localTimeZone}`}><span className="size-1.5 shrink-0 animate-pulse rounded-full bg-cyan-300" /><div className="min-w-0 leading-none"><div className="flex items-baseline gap-2"><p className="font-mono text-[11px] font-bold text-white">{localTime}</p><span className="hidden text-[9px] font-bold uppercase tracking-[0.16em] text-cyan-200 sm:inline">Local</span></div><p className="mt-1 truncate text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-500">{localDate} · UTC {utcTime}</p></div></div>
 }
 
 function MusicView() {
@@ -302,9 +350,9 @@ function MinerOsView({ isMining, setIsMining }: { isMining: boolean; setIsMining
   const checks = ['Base network adapter', 'Non-custodial wallet layer', 'Mining worker sandbox', 'Automatic update channel']
 
   return <section className="mx-auto flex max-w-6xl flex-col gap-5">
-    <MinerOsScene /><div className="flex flex-col gap-4 rounded-3xl border border-cyan-300/20 bg-gradient-to-br from-cyan-300/15 via-white/[0.04] to-transparent p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-cyan-200"><ServerCog className="size-4" /> CloudMiner OS</p><h2 className="mt-3 text-3xl font-black tracking-tight text-white">A focused system for your miner.</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">A locked-down Linux-based package concept: kiosk mode, safe wallet boundaries, automatic worker start and one consistent mining standard.</p></div><span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-2 text-xs font-bold text-emerald-200"><span className="size-2 rounded-full bg-emerald-300" />Package ready</span></div>
+    <div className="rounded-3xl border border-cyan-300/15 bg-cyan-300/[0.035] p-4 sm:p-5"><div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-200">Connected protocol</p><p className="mt-1 text-sm text-slate-400">Wallet-aware mining cycle and participation rewards</p></div><span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2 py-1 text-[10px] font-bold text-emerald-200">Live system</span></div><MiningDashboard /></div><div className="grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-emerald-300/20 bg-emerald-300/[0.06] p-4"><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Worker status</p><p className="mt-2 flex items-center gap-2 text-sm font-bold text-emerald-200"><span className={`size-2 rounded-full ${isMining ? 'animate-pulse bg-emerald-300' : 'bg-slate-500'}`} />{isMining ? 'Mining worker active' : 'Worker standby'}</p></div><div className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.06] p-4"><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Runtime profile</p><p className="mt-2 text-sm font-bold text-cyan-200">{safeMode ? 'Safe mode enabled' : 'Safe mode disabled'}</p></div><div className="rounded-2xl border border-violet-300/20 bg-violet-300/[0.06] p-4"><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">Update channel</p><p className="mt-2 text-sm font-bold text-violet-200">Stable · v1.0.0</p></div></div><MinerOsScene /><div className="flex flex-col gap-4 rounded-3xl border border-cyan-300/20 bg-gradient-to-br from-cyan-300/15 via-white/[0.04] to-transparent p-6 sm:p-8 lg:flex-row lg:items-end lg:justify-between"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-cyan-200"><ServerCog className="size-4" /> CloudMiner OS</p><h2 className="mt-3 text-3xl font-black tracking-tight text-white">A focused system for your miner.</h2><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">A locked-down Linux-based package concept: kiosk mode, safe wallet boundaries, automatic worker start and one consistent mining standard.</p></div><span className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-2 text-xs font-bold text-emerald-200"><span className="size-2 rounded-full bg-emerald-300" />Package ready</span></div>
     <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]"><article className="rounded-3xl border border-white/[0.08] bg-white/[0.035] p-6 sm:p-8"><div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">System checks</p><h3 className="mt-2 text-xl font-bold text-white">Secure mining baseline</h3></div><ShieldCheck className="size-6 text-emerald-300" /></div><div className="mt-6 space-y-3">{checks.map((check) => <div key={check} className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/10 px-4 py-3"><span className="text-sm text-slate-300">{check}</span><Check className="size-4 text-emerald-300" aria-label="Ready" /></div>)}</div></article><article className="rounded-3xl border border-white/[0.08] bg-white/[0.035] p-6 sm:p-8"><p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">Runtime controls</p><div className="mt-5 space-y-3"><button type="button" onClick={() => setAutoStart(!autoStart)} className="flex min-h-12 w-full items-center justify-between rounded-xl border border-white/[0.08] px-4 text-left"><span><span className="block text-sm font-semibold text-white">Auto-start worker</span><span className="text-xs text-slate-500">Start after boot</span></span><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${autoStart ? 'bg-emerald-300/15 text-emerald-200' : 'bg-white/10 text-slate-500'}`}>{autoStart ? 'ON' : 'OFF'}</span></button><button type="button" onClick={() => setSafeMode(!safeMode)} className="flex min-h-12 w-full items-center justify-between rounded-xl border border-white/[0.08] px-4 text-left"><span><span className="block text-sm font-semibold text-white">Wallet safe mode</span><span className="text-xs text-slate-500">Never stores private keys</span></span><span className="rounded-full bg-emerald-300/15 px-2 py-1 text-[10px] font-bold text-emerald-200">{safeMode ? 'ON' : 'OFF'}</span></button><Button type="button" onClick={() => setIsMining(!isMining)} className="mt-2 h-12 w-full rounded-xl bg-cyan-300 font-bold text-slate-950 hover:bg-cyan-200">{isMining ? 'Stop worker' : 'Start worker'}</Button></div></article></div>
-    <div className="rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-4 text-xs leading-5 text-amber-100/75"><strong className="text-amber-100">Deployment note:</strong> This is the control plane and package specification inside CloudMiner. A bootable ISO, signed updates and hardware drivers still require a separate Linux image build and release pipeline; no private key or unattended minting is included.</div>
+    <div className="flex flex-col gap-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.045] p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-bold text-white">Worker control</p><p className="mt-1 text-xs text-slate-500">Start or pause the local participation worker without changing wallet custody.</p></div><Button type="button" onClick={() => setIsMining(!isMining)} className="min-h-11 rounded-xl bg-cyan-300 font-bold text-slate-950 hover:bg-cyan-200">{isMining ? 'Pause worker' : 'Start worker'}</Button></div><div className="rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-4 text-xs leading-5 text-amber-100/75"><strong className="text-amber-100">Deployment note:</strong> This is the control plane and package specification inside CloudMiner. A bootable ISO, signed updates and hardware drivers still require a separate Linux image build and release pipeline; no private key or unattended minting is included.</div>
   </section>
 }
 

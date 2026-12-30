@@ -1,8 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useAccount } from 'wagmi'
+import { useAccount, useSignMessage } from 'wagmi'
 import { CYCLE_DURATION_MS } from '@/lib/mining'
+import { walletActionMessage } from '@/lib/wallet-auth'
 
 export type RigStatus = 'idle' | 'mining' | 'claimable'
 
@@ -12,101 +13,93 @@ type CycleRecord = {
   totalClaimed: number
 }
 
-const EMPTY: CycleRecord = { startedAt: null, cyclesCompleted: 0, totalClaimed: 0 }
-const STORAGE_PREFIX = 'jku:rig:'
-
-function storageKey(address?: string, chainId?: number) {
-  return `${STORAGE_PREFIX}${chainId ?? 'nochain'}:${address?.toLowerCase() ?? 'guest'}`
-}
-
-function readRecord(key: string): CycleRecord {
-  if (typeof window === 'undefined') return EMPTY
-  try {
-    const raw = window.localStorage.getItem(key)
-    if (!raw) return EMPTY
-    const parsed = JSON.parse(raw) as Partial<CycleRecord>
-    return {
-      startedAt: typeof parsed.startedAt === 'number' ? parsed.startedAt : null,
-      cyclesCompleted: parsed.cyclesCompleted ?? 0,
-      totalClaimed: parsed.totalClaimed ?? 0,
-    }
-  } catch {
-    return EMPTY
-  }
-}
-
-function writeRecord(key: string, record: CycleRecord) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(record))
-  } catch {
-    /* storage unavailable (private mode) — cycle still runs in memory */
-  }
-}
+type ParticipationAction = 'sync' | 'activate' | 'claim'
 
 type ParticipationResponse = {
   activeCycle?: { startedAt?: string | number | Date } | null
   profile?: { cyclesCompleted?: number; points?: string | number } | null
+  claimed?: boolean
+  awardedPoints?: number
 }
 
-async function syncParticipation(
-  address: string | undefined,
-  chainId: number | undefined,
-  action: 'sync' | 'activate' | 'claim',
-  startedAt?: number,
-): Promise<ParticipationResponse | null> {
-  if (!address || !chainId) return null
-  try {
-    const response = await fetch('/api/participation', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ walletAddress: address, chainId, action, startedAt }),
-      keepalive: true,
-    })
-    if (!response.ok) return null
-    return (await response.json()) as ParticipationResponse
-  } catch {
-    // The local cache remains the offline source of truth until the next sync.
-    return null
+const EMPTY: CycleRecord = { startedAt: null, cyclesCompleted: 0, totalClaimed: 0 }
+
+function toRecord(remote: ParticipationResponse): CycleRecord {
+  const startedAt = remote.activeCycle?.startedAt ? new Date(remote.activeCycle.startedAt).getTime() : Number.NaN
+  return {
+    startedAt: Number.isFinite(startedAt) ? startedAt : null,
+    cyclesCompleted: remote.profile?.cyclesCompleted ?? 0,
+    totalClaimed: Number(remote.profile?.points ?? 0),
   }
 }
 
-/**
- * Drives the 24h mining cycle. Persisted per wallet + chain in localStorage so a
- * refresh, tab close, or PWA relaunch resumes the exact same countdown.
- *
- * `activate` / `claim` are async so they can be swapped for wagmi
- * `writeContract` calls once the mining contract is deployed.
- */
-export function useMiningCycle(rewardPerCycle: number) {
-  const { address, chainId } = useAccount()
-  const key = storageKey(address, chainId)
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message.slice(0, 180) : 'Something went wrong. Please try again.'
+}
 
+async function requestParticipation(
+  address: string | undefined,
+  chainId: number | undefined,
+  action: ParticipationAction,
+  signMessage?: (message: string) => Promise<string>,
+): Promise<ParticipationResponse> {
+  if (!address || !chainId) throw new Error('Connect a wallet on Base to continue.')
+
+  const body: Record<string, unknown> = { walletAddress: address, chainId, action }
+  if (action !== 'sync') {
+    if (!signMessage) throw new Error('A wallet signature is required.')
+    const timestamp = Date.now()
+    body.timestamp = timestamp
+    body.signature = await signMessage(walletActionMessage(action, address, timestamp))
+  }
+
+  const response = await fetch('/api/participation', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const data = (await response.json().catch(() => ({}))) as ParticipationResponse & { error?: string }
+  if (!response.ok) throw new Error(data.error ?? 'Participation request failed.')
+  return data
+}
+
+/**
+ * Drives the 24h mining cycle. The server participation API is the source of truth:
+ * activate and claim are wallet-signed and only change local state after the server confirms them.
+ */
+export function useMiningCycle() {
+  const { address, chainId } = useAccount()
+  const { signMessageAsync } = useSignMessage()
   const [hydrated, setHydrated] = useState(false)
   const [record, setRecord] = useState<CycleRecord>(EMPTY)
   const [now, setNow] = useState(() => Date.now())
   const [pending, setPending] = useState<null | 'activate' | 'claim'>(null)
-  // Load persisted state on mount / wallet switch (client-only to avoid SSR mismatch).
+  const [actionError, setActionError] = useState<string | null>(null)
+
+  const signMessage = useCallback((message: string) => signMessageAsync({ message }), [signMessageAsync])
+
   useEffect(() => {
     let cancelled = false
-    const localRecord = readRecord(key)
-    setRecord(localRecord)
+    setRecord(EMPTY)
     setNow(Date.now())
     setHydrated(true)
-    void syncParticipation(address, chainId, 'sync', localRecord.startedAt ?? undefined).then((remote) => {
-      if (cancelled || !remote?.activeCycle?.startedAt) return
-      const remoteStartedAt = new Date(remote.activeCycle.startedAt).getTime()
-      if (!Number.isFinite(remoteStartedAt)) return
-      const synced = { ...localRecord, startedAt: remoteStartedAt }
-      setRecord(synced)
-      writeRecord(key, synced)
-      setNow(Date.now())
-    })
+    setActionError(null)
+    if (address && chainId) {
+      requestParticipation(address, chainId, 'sync')
+        .then((remote) => {
+          if (cancelled) return
+          setRecord(toRecord(remote))
+          setNow(Date.now())
+        })
+        .catch(() => {
+          // Keep the idle state when the participation service is unreachable; the next wallet change retries.
+        })
+    }
     return () => {
       cancelled = true
     }
-  }, [address, chainId, key])
+  }, [address, chainId])
 
-  // Single 1s ticker drives both the countdown and the live hashrate.
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
@@ -123,50 +116,38 @@ export function useMiningCycle(rewardPerCycle: number) {
 
   const progress = record.startedAt ? elapsedMs / CYCLE_DURATION_MS : 0
 
-  const persist = useCallback(
-    (next: CycleRecord) => {
-      setRecord(next)
-      writeRecord(key, next)
-    },
-    [key],
-  )
-
   const activate = useCallback(async () => {
-    if (status !== 'idle') return
+    if (status !== 'idle' || pending) return
     setPending('activate')
+    setActionError(null)
     try {
-      const startedAt = Date.now()
-      persist({ ...record, startedAt })
-      const remote = await syncParticipation(address, chainId, 'activate', startedAt)
-      const authoritativeStart = remote?.activeCycle?.startedAt
-        ? new Date(remote.activeCycle.startedAt).getTime()
-        : startedAt
-      if (Number.isFinite(authoritativeStart) && authoritativeStart !== startedAt) {
-        persist({ ...record, startedAt: authoritativeStart })
-      }
+      const remote = await requestParticipation(address, chainId, 'activate', signMessage)
+      setRecord(toRecord(remote))
+      setNow(Date.now())
+    } catch (error) {
+      setActionError(errorMessage(error))
     } finally {
       setPending(null)
     }
-  }, [address, chainId, persist, record, status])
+  }, [address, chainId, pending, signMessage, status])
 
   const claim = useCallback(async () => {
-    if (status !== 'claimable') return 0
+    if (status !== 'claimable' || pending) return 0
     setPending('claim')
+    setActionError(null)
     try {
-      const claimed = rewardPerCycle
-      persist({
-        startedAt: null,
-        cyclesCompleted: record.cyclesCompleted + 1,
-        totalClaimed: record.totalClaimed + claimed,
-      })
-      void syncParticipation(address, chainId, 'claim')
-      return claimed
+      const remote = await requestParticipation(address, chainId, 'claim', signMessage)
+      if (!remote.claimed) throw new Error('This cycle is not complete yet. Check back when the timer reaches zero.')
+      setRecord(toRecord(remote))
+      setNow(Date.now())
+      return remote.awardedPoints ?? 0
+    } catch (error) {
+      setActionError(errorMessage(error))
+      return 0
     } finally {
       setPending(null)
     }
-  }, [address, chainId, persist, record, rewardPerCycle, status])
-
-  const reset = useCallback(() => persist(EMPTY), [persist])
+  }, [address, chainId, pending, signMessage, status])
 
   return {
     hydrated,
@@ -180,8 +161,8 @@ export function useMiningCycle(rewardPerCycle: number) {
     cyclesCompleted: record.cyclesCompleted,
     totalClaimed: record.totalClaimed,
     pendingAction: pending,
+    actionError,
     activate,
     claim,
-    reset,
   }
 }
